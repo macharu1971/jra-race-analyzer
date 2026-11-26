@@ -1,1 +1,244 @@
 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JRAレース分析室</title>
+<style>
+* {box-sizing:border-box}
+body {
+  margin:0;
+  background:#101827;
+  color:#fff;
+  font-family:sans-serif;
+}
+header {
+  background:#173d35;
+  padding:22px 15px;
+  text-align:center;
+}
+h1 {font-size:23px;margin:0}
+main {padding:15px;max-width:850px;margin:auto}
+.card {
+  background:#1d293b;
+  padding:16px;
+  border-radius:12px;
+  margin-bottom:15px;
+}
+h2 {font-size:18px;color:#70dfb0}
+button {
+  background:#16865f;
+  color:white;
+  border:0;
+  padding:12px 18px;
+  border-radius:8px;
+  font-size:15px;
+  margin-top:10px;
+}
+input {
+  background:#fff;
+  padding:10px;
+  border-radius:6px;
+  width:100%;
+  margin:7px 0;
+}
+table {
+  width:100%;
+  border-collapse:collapse;
+  font-size:13px;
+}
+th,td {
+  border-bottom:1px solid #465367;
+  padding:9px 5px;
+  text-align:center;
+}
+th {color:#70dfb0}
+.stats {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+}
+.stat {
+  background:#29394e;
+  padding:12px 5px;
+  text-align:center;
+  border-radius:8px;
+}
+.number {
+  font-size:22px;
+  color:#70dfb0;
+  font-weight:bold;
+}
+.small {font-size:12px;color:#b8c4d5}
+</style>
+</head>
+<body>
+
+<header>
+<h1>🏇 JRA レース分析室</h1>
+<p>競走成績データ分析システム</p>
+</header>
+
+<main>
+
+<div class="card">
+<h2>📂 レースデータ取り込み</h2>
+<p>CSVファイルから過去の競走成績を読み込みます。</p>
+<input type="file" id="csvFile" accept=".csv">
+<button onclick="loadCSV()">CSV読み込み</button>
+<p class="small">
+対応項目：日付、競馬場、レース、馬名、距離、馬場、着順
+</p>
+</div>
+
+<div class="card">
+<h2>📊 データ集計</h2>
+<div class="stats">
+<div class="stat">
+<div class="number" id="total">0</div>
+<div>出走記録</div>
+</div>
+<div class="stat">
+<div class="number" id="wins">0</div>
+<div>1着回数</div>
+</div>
+<div class="stat">
+<div class="number" id="top3">0</div>
+<div>3着以内</div>
+</div>
+</div>
+</div>
+
+<div class="card">
+<h2>🔍 馬別成績検索</h2>
+<input id="search" placeholder="馬名を入力">
+<button onclick="showData()">検索</button>
+<div id="result"></div>
+</div>
+
+<div class="card">
+<h2>📈 競走成績一覧</h2>
+<div style="overflow-x:auto">
+<table>
+<thead>
+<tr>
+<th>日付</th>
+<th>競馬場</th>
+<th>馬名</th>
+<th>距離</th>
+<th>着順</th>
+</tr>
+</thead>
+<tbody id="data">
+<tr><td colspan="5">CSVデータを読み込んでください</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<div class="card">
+<h2>📝 分析メモ</h2>
+<p>レースの振り返りや気づきを記録できます。</p>
+<textarea id="memo" rows="4"
+style="width:100%;padding:10px;border-radius:7px"
+placeholder="レースの傾向や分析結果を記入"></textarea>
+<button onclick="saveMemo()">メモ保存</button>
+<p id="memoStatus" class="small"></p>
+</div>
+
+</main>
+
+<script>
+let horses = [];
+
+function loadCSV() {
+ const file = document.getElementById("csvFile").files[0];
+ if (!file) {
+   alert("CSVファイルを選択してください");
+   return;
+ }
+ const reader = new FileReader();
+ reader.onload = function(e) {
+   const lines = e.target.result.replace(/^\uFEFF/,"").split(/\r?\n/);
+   const headers = lines[0].split(",").map(x=>x.trim());
+   horses = [];
+   lines.slice(1).forEach(line=>{
+     if(!line.trim()) return;
+     const cols = line.split(",");
+     const obj = {};
+     headers.forEach((h,i)=>obj[h]=(cols[i]||"").trim());
+     horses.push(obj);
+   });
+   updateStats();
+   showData();
+ };
+ reader.readAsText(file,"UTF-8");
+}
+
+function getValue(obj, names) {
+ for (const name of names) {
+   if(obj[name] !== undefined) return obj[name];
+ }
+ return "";
+}
+
+function updateStats() {
+ const positions = horses.map(h=>
+   Number(getValue(h,["着順","順位"]))
+ ).filter(n=>Number.isFinite(n)&&n>0);
+
+ document.getElementById("total").textContent=horses.length;
+ document.getElementById("wins").textContent=
+   positions.filter(n=>n===1).length;
+ document.getElementById("top3").textContent=
+   positions.filter(n=>n<=3).length;
+}
+
+function showData() {
+ const keyword=document.getElementById("search").value.trim();
+ const filtered=horses.filter(h=>
+   getValue(h,["馬名","競走馬名"]).includes(keyword)
+ );
+ const tbody=document.getElementById("data");
+ tbody.innerHTML="";
+ if(!filtered.length) {
+   tbody.innerHTML="<tr><td colspan='5'>該当データなし</td></tr>";
+   return;
+ }
+ filtered.forEach(h=>{
+   const tr=document.createElement("tr");
+   [
+    getValue(h,["日付"]),
+    getValue(h,["競馬場"]),
+    getValue(h,["馬名","競走馬名"]),
+    getValue(h,["距離"]),
+    getValue(h,["着順","順位"])
+   ].forEach(v=>{
+     const td=document.createElement("td");
+     td.textContent=v;
+     tr.appendChild(td);
+   });
+   tbody.appendChild(tr);
+ });
+}
+
+function saveMemo() {
+ try {
+   localStorage.setItem(
+     "jraMemo",
+     document.getElementById("memo").value
+   );
+   document.getElementById("memoStatus").textContent="保存しました";
+ } catch(e) {
+   document.getElementById("memoStatus").textContent="保存できませんでした";
+ }
+}
+
+document.getElementById("memo").value=
+ localStorage.getItem("jraMemo")||"";
+</script>
+
+</body>
+</html>
+
